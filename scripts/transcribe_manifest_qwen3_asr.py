@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List
 
 from common_mcorec import (
+    list_speakers,
     make_cluster_mapping,
     read_jsonl,
     speaker_sort_key,
@@ -107,7 +108,12 @@ def main() -> None:
         session_dir = Path(session_dir_str)
         out_dir = session_dir / args.output_dir_name
         out_dir.mkdir(parents=True, exist_ok=True)
-        speakers = sorted({r["speaker"] for r in session_records}, key=speaker_sort_key)
+        
+        # FIX: Include all speakers from metadata to avoid KeyError in evaluator
+        all_metadata_speakers = list_speakers(session_dir)
+        manifest_speakers = {r["speaker"] for r in session_records}
+        speakers = sorted(set(all_metadata_speakers) | manifest_speakers, key=speaker_sort_key)
+        
         by_spk: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
         for rec in session_records:
             by_spk[rec["speaker"]].append(rec)
@@ -128,8 +134,9 @@ def main() -> None:
 
         for spk in speakers:
             cues = []
-            for rec in sorted(by_spk[spk], key=lambda r: (float(r["start"]), float(r["end"]))):
-                cues.append((float(rec["start"]), float(rec["end"]), rec.get("text", "")))
+            if spk in by_spk:
+                for rec in sorted(by_spk[spk], key=lambda r: (float(r["start"]), float(r["end"]))):
+                    cues.append((float(rec["start"]), float(rec["end"]), rec.get("text", "")))
             write_vtt(out_dir / f"{spk}.vtt", cues)
         print(f"Wrote {out_dir}")
 

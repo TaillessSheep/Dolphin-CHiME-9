@@ -164,6 +164,14 @@ def track_times(entry: Dict[str, Path]) -> Tuple[float, float]:
     return 0.0, dur
 
 
+def track_frame_start(entry: Dict[str, Path]) -> int:
+    """Return the global frame index where this track starts."""
+    meta = load_json(entry["crop_metadata"], default={})
+    if isinstance(meta, dict) and "frame_start" in meta:
+        return int(meta["frame_start"])
+    return 0
+
+
 def uem_for_speaker(session_dir: Path, speaker: str) -> Optional[Tuple[float, float]]:
     meta = load_metadata(session_dir)
     obj = meta.get(speaker, {}) if isinstance(meta, dict) else {}
@@ -294,7 +302,9 @@ def active_windows_for_track(
     windows_rel: List[Tuple[float, float]] = []
     scores = parse_asd_scores(entry["asd"]) if use_asd else []
     if scores:
-        active_frames = [frame for frame, score in scores if score >= threshold]
+        frame_offset = track_frame_start(entry)
+        active_frames = [frame - frame_offset for frame, score in scores if score >= threshold]
+        active_frames = [f for f in active_frames if f >= 0]
         if active_frames:
             # Group contiguous active frames, allowing tiny holes by merging after conversion.
             tmp = []
